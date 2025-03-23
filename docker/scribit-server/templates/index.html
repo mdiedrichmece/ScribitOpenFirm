@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Scribit Control Center</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; }
+        .device-card { border: 1px solid #ccc; border-radius: 5px; padding: 15px; margin: 10px 0; }
+        .online { color: green; }
+        .offline { color: red; }
+        .error { color: orange; }
+        h1 { color: #333; }
+        a { color: #0066cc; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .upload-form { margin: 20px 0; padding: 15px; background: #f5f5f5; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Scribit Control Center</h1>
+    
+    <div class="upload-form">
+        <h2>Upload GCODE File</h2>
+        <form id="upload-form" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".gcode,.GCODE" required>
+            <button type="submit">Upload</button>
+        </form>
+        <div id="upload-result"></div>
+    </div>
+    
+    <h2>Connected Devices</h2>
+    <div id="devices-container">
+        {% if devices %}
+            {% for id, device in devices.items() %}
+                <div class="device-card">
+                    <h3><a href="/device/{{ id }}">Device {{ id }}</a></h3>
+                    <p>Status: <span class="{{ device.status }}">{{ device.status }}</span></p>
+                    {% if device.rssi %}
+                        <p>Signal Strength: {{ device.rssi }} dBm</p>
+                    {% endif %}
+                    {% if device.temperature %}
+                        <p>Temperature: {{ device.temperature }}°C</p>
+                    {% endif %}
+                    {% if device.last_error %}
+                        <p>Last Error: {{ device.last_error }}</p>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No devices connected. Make sure your Scribit device is powered on and connected to Wi-Fi.</p>
+        {% endif %}
+    </div>
+
+    <script>
+        // Refresh device list every 10 seconds
+        setInterval(() => {
+            fetch('/api/devices')
+                .then(response => response.json())
+                .then(devices => {
+                    const container = document.getElementById('devices-container');
+                    container.innerHTML = '';
+                    
+                    if (Object.keys(devices).length === 0) {
+                        container.innerHTML = '<p>No devices connected. Make sure your Scribit device is powered on and connected to Wi-Fi.</p>';
+                        return;
+                    }
+                    
+                    for (const [id, device] of Object.entries(devices)) {
+                        const card = document.createElement('div');
+                        card.className = 'device-card';
+                        
+                        let html = `<h3><a href="/device/${id}">Device ${id}</a></h3>`;
+                        html += `<p>Status: <span class="${device.status}">${device.status}</span></p>`;
+                        
+                        if (device.rssi) {
+                            html += `<p>Signal Strength: ${device.rssi} dBm</p>`;
+                        }
+                        
+                        if (device.temperature) {
+                            html += `<p>Temperature: ${device.temperature}°C</p>`;
+                        }
+                        
+                        if (device.last_error) {
+                            html += `<p>Last Error: ${device.last_error}</p>`;
+                        }
+                        
+                        card.innerHTML = html;
+                        container.appendChild(card);
+                    }
+                })
+                .catch(error => console.error('Error fetching devices:', error));
+        }, 10000);
+        
+        // Handle file upload
+        document.getElementById('upload-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            const resultDiv = document.getElementById('upload-result');
+            
+            resultDiv.textContent = 'Uploading...';
+            
+            fetch('/api/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    resultDiv.innerHTML = `File uploaded successfully! URL: <a href="${data.file_url}" target="_blank">${data.file_url}</a>`;
+                } else {
+                    resultDiv.textContent = `Error: ${data.error}`;
+                }
+            })
+            .catch(error => {
+                resultDiv.textContent = `Error: ${error.message}`;
+            });
+        });
+    </script>
+</body>
+</html>

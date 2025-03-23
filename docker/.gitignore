@@ -1,0 +1,27 @@
+# Ignore generated certificates and keys
+mosquitto/certs/*.crt
+mosquitto/certs/*.key
+mosquitto/certs/*.csr
+mosquitto/certs/*.srl
+scribit-server/certs/*.crt
+scribit-server/certs/*.key
+
+# Ignore database files
+mosquitto/data/*.db
+
+# Ignore password files
+mosquitto/config/passwd
+
+# Ignore logs
+mosquitto/log/*.log
+
+# Ignore uploaded files
+uploads/*
+!uploads/.gitkeep
+
+# Keep directories with .gitkeep files
+!mosquitto/certs/.gitkeep
+!mosquitto/data/.gitkeep
+!mosquitto/log/.gitkeep
+!mosquitto/config/.gitkeep
+!scribit-server/certs/.gitkeep

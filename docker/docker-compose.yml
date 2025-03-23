@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Mosquitto MQTT Broker
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: scribit-mosquitto
+    ports:
+      - "1883:1883"  # Standard MQTT port
+      - "8883:8883"  # MQTT over TLS/SSL
+    volumes:
+      - ./mosquitto/ssl_disabled_config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+      - ./mosquitto/certs:/mosquitto/certs
+    restart: unless-stopped
+    networks:
+      - scribit-network
+
+  # Python Control Server
+  scribit-server:
+    build:
+      context: ./scribit-server
+      dockerfile: Dockerfile
+    container_name: scribit-server
+    ports:
+      - "5001:5000"  # Web interface
+    volumes:
+      - ./scribit-server:/app
+      - ./uploads:/app/uploads
+      - ./gcode_files:/app/gcode_files
+    depends_on:
+      - mosquitto
+    environment:
+      - MQTT_BROKER=mosquitto
+      - MQTT_PORT_SECURE=${MQTT_PORT_SECURE:-8883}
+      - MQTT_PORT_STANDARD=${MQTT_PORT_STANDARD:-1883}
+      - MQTT_USER=scribit
+      - MQTT_PASSWORD=${MQTT_PASSWORD:-scribit}
+      - ENABLE_SSL=${ENABLE_SSL:-true}
+      - FLASK_ENV=${FLASK_ENV:-production}
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY:-change_this_in_production}
+      - SSL_CA_CERT=/app/certs/ca.crt
+      - SSL_CERT=/app/certs/server.crt
+      - SSL_KEY=/app/certs/server.key
+    restart: unless-stopped
+    networks:
+      - scribit-network
+
+networks:
+  scribit-network:
+    driver: bridge

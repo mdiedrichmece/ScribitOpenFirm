@@ -1,0 +1,302 @@
+openapi: 3.0.3
+info:
+  title: Scribit Plotter Control API
+  description: |
+    API for controlling Scribit vertical plotter devices over MQTT.
+    This API serves as the control interface between users and Scribit devices,
+    handling device communication, file management, and calibration.
+  version: 1.0.0
+  contact:
+    name: Scribit Support
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+paths:
+  /api/calibration:
+    post:
+      summary: Process calibration data
+      description: Takes IMU calibration data from a device and returns appropriate GCODE commands
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - angles
+                - wall_id
+                - device_id
+              properties:
+                angles:
+                  type: array
+                  description: Angle readings from IMU during calibration
+                  items:
+                    type: integer
+                  example: [120, 85, 95, 110]
+                wall_id:
+                  type: integer
+                  description: ID of the wall the device is mounted on (1-9)
+                  example: 1
+                device_id:
+                  type: string
+                  description: Unique identifier of the device (12-character hexadecimal)
+                  example: "01020304aabb"
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  commands:
+                    type: string
+                    description: GCODE commands to set proper device position
+                    example: "G92 X60.0 Y42.5; G1 X0 Y0 F1000"
+        '400':
+          description: Bad request - missing required data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Missing required data"
+
+  /calibration.gcode:
+    get:
+      summary: Get calibration GCODE file
+      description: Returns the calibration GCODE file used by devices during calibration
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: GCODE content
+                example: "M17\nM92 X29.6 Y-29.6\nG4 P50..."
+
+  /uploads/{filename}:
+    get:
+      summary: Get uploaded file
+      description: Retrieves a previously uploaded GCODE file
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Name of the file to retrieve
+      responses:
+        '200':
+          description: File content
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: GCODE content
+        '404':
+          description: File not found
+
+  /api/send_command:
+    post:
+      summary: Send command to device
+      description: |
+        Send a command to a specific Scribit device via MQTT.
+        The payload format depends on the command type:
+        
+        - `print`: "target;sendOnStopCommand" (URL to file;command to run after completion)
+        - `status`: Optional JSON for smart features or empty
+        - `reset`: "Y" for hard reset, anything else for soft reset
+        - `erase`: "target;sendOnStopCommand" (like print)
+        - `update`: "DEV:url" where DEV is ESP, SAM, or SPI
+        - `pause`: "Y" to pause, anything else to resume
+        - `wifiConfig`: JSON with SSID and password
+        - `manualMove`: GCODE string
+        - `calibration`: "G1 commands;wallID"
+        - `GCODE`: Direct GCODE string (debug only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      responses:
+        '200':
+          description: Command sent successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  message:
+                    type: string
+                    example: "Command print sent to 01020304aabb"
+        '400':
+          description: Bad request - missing required data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Missing required data"
+
+  /api/upload:
+    post:
+      summary: Upload file
+      description: Upload a GCODE file for use with Scribit devices
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: GCODE file to upload
+      responses:
+        '200':
+          description: File uploaded successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  file_url:
+                    type: string
+                    format: uri
+                    example: "http://localhost:5000/uploads/design.gcode"
+        '400':
+          description: Bad request - no file provided
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "No file part"
+
+  /api/devices:
+    get:
+      summary: Get connected devices
+      description: Retrieves a list of all connected Scribit devices and their status
+      responses:
+        '200':
+          description: List of devices
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/Device'
+                example:
+                  "01020304aabb": {
+                    "status": "idle",
+                    "last_seen": 1646328536.123,
+                    "rssi": -65,
+                    "temperature": 25.5
+                  }
+
+  /:
+    get:
+      summary: Web interface home page
+      description: User interface for managing Scribit devices
+      responses:
+        '200':
+          description: HTML content
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /device/{device_id}:
+    get:
+      summary: Device control page
+      description: User interface for controlling a specific Scribit device
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier of the device
+      responses:
+        '200':
+          description: HTML content
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Device not found
+
+components:
+  schemas:
+    Device:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [online, idle, printing, erasing, calibrating, manual, disconnected, error]
+          description: Current device status
+        last_seen:
+          type: number
+          description: Unix timestamp of last contact
+        rssi:
+          type: integer
+          description: Signal strength in dBm
+        temperature:
+          type: number
+          description: Device temperature in Celsius
+        elapsed_time:
+          type: integer
+          description: Print job elapsed time in seconds
+        paused:
+          type: string
+          description: Pause status (0=running, 1=paused)
+        last_error:
+          type: string
+          description: Last error message
+      required:
+        - status
+        - last_seen
+    
+    Command:
+      type: object
+      properties:
+        device_id:
+          type: string
+          description: Unique identifier of the device (12-character hexadecimal)
+          example: "01020304aabb"
+        command:
+          type: string
+          enum: [print, status, reset, erase, update, pause, wifiConfig, manualMove, calibration, GCODE]
+          description: Command type
+        payload:
+          type: string
+          description: Command payload format depends on command type
+          example: "https://example.com/file.gcode;G1 X0 Y0"
+      required:
+        - device_id
+        - command
+        - payload
+
+  securitySchemes:
+    api_key:
+      type: apiKey
+      name: X-API-KEY
+      in: header
+      description: Optional API key for secure access (not implemented in current version)
